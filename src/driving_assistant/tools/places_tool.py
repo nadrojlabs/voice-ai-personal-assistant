@@ -29,6 +29,7 @@ PLACES_FIELD_MASK = ",".join(
         "places.userRatingCount",
         "places.priceLevel",
         "places.primaryTypeDisplayName",
+        "places.nationalPhoneNumber",
         "places.websiteUri",
         "places.googleMapsUri",
     ]
@@ -287,13 +288,14 @@ def format_places_response(
         reviews_str = f"{int(reviews)} reviews" if reviews is not None else "not listed"
         price_str = format_price_level(place.get("priceLevel"))
         address = place.get("formattedAddress") or "Address not listed"
+        phone = place.get("nationalPhoneNumber") or "none"
         website = place.get("websiteUri") or "none"
         maps_url = place.get("googleMapsUri") or "none"
 
         lines.append(
             f"{idx}. Name: {name} | Type: {place_type} | Neighborhood: {neighborhood} | "
             f"Rating: {rating_str} | Reviews: {reviews_str} | Price: {price_str} | "
-            f"Address: {address} | Website: {website} | Google Maps: {maps_url}"
+            f"Address: {address} | Phone: {phone} | Website: {website} | Google Maps: {maps_url}"
         )
     return "\n".join(lines)
 

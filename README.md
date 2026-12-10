@@ -2,7 +2,12 @@
 
 An open-source, phone-first **personal voice AI assistant** you can call anytime from a regular phone number — and instruct to place scheduled outbound phone calls on your behalf. Think of it like ChatGPT's voice/phone experience or Grok Voice, except self-hosted on your own **LiveKit Cloud** + **Gemini API** accounts with **no ChatGPT or Grok subscription required**.
 
-Use it anytime you want a hands-free personal assistant — while driving, walking, cooking, brainstorming, or offloading tedious phone calls like **outbound appointment scheduling**.
+Use it anytime you want a hands-free personal assistant — while driving, walking, cooking, brainstorming, or offloading tedious phone calls like **outbound appointment scheduling** and **restaurant reservations**.
+
+### Example Use Cases
+- **Hands-Free Dinner Reservations & Appointments (No Phone Number Needed):** Say *"Call [Restaurant Name] in [City] tomorrow at 11 AM and book a table for 4 at 7 PM."* You don't need to know the phone number — **when connected to Google Places API (`GOOGLE_PLACES_API_KEY`)**, the assistant automatically looks up the verified business phone number, confirms the details with you, schedules the outbound call, navigates phone trees (`send_dtmf`), waits on hold, and emails you the confirmation. *(Without Google APIs connected, just give the phone number directly.)*
+- **Hands-Free Driving & Daily Productivity:** Check or update Google Calendar, read/send emails to yourself, create or append to Google Docs, get verified restaurant recommendations, or kick off Gemini Deep Research while on the go.
+- **Thought Partner & Pitch Rehearsal:** Ask it to *"challenge me"* or *"pressure test this"* for a sharp, low-latency voice sparring session.
 
 Powered by:
 - **Gemini 3.8 Live** (real-time speech-to-speech audio) + **LiveKit BVCTelephony** noise cancellation
@@ -225,7 +230,7 @@ Twilio allows personal Gmail signups and costs roughly **~$1.75/month** for 60 o
 | Tool | Purpose | Safety / Rules |
 | --- | --- | --- |
 | `web_search` | News, weather, sports, live facts | Gemini Search grounding; 2–3 spoken sentences |
-| `find_places` | Restaurant & named place lookup | Google Places (New); >= 4.3 stars & >= 100 reviews for cuisine searches; no cutoff for named places |
+| `find_places` | Restaurant & business lookup (including phone numbers) | Google Places (New); returns phone numbers for outbound calls; >= 4.3 stars & >= 100 reviews for cuisine searches; no cutoff for named places |
 | `list_calendar_events` | Check schedule | Up to 3 events at a time |
 | `create_calendar_event` / `update_calendar_event` | Create or edit events | Always confirms title, date, and time first |
 | `list_recent_emails` / `read_email` | Read inbox messages | Up to 5 messages aloud, one sentence each |

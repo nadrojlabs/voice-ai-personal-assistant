@@ -153,6 +153,7 @@ def test_places_filtering_ranking_and_formatting():
             "primaryTypeDisplayName": {"text": "Chinese Restaurant"},
             "formattedAddress": "300 Congress Ave, Austin, TX 78701",
             "addressComponents": [{"longText": "East Cesar Chavez", "types": ["neighborhood"]}],
+            "nationalPhoneNumber": "(512) 555-0199",
             "websiteUri": "https://topgem.example.com",
             "googleMapsUri": "https://maps.google.com/?cid=1",
         },
@@ -211,6 +212,8 @@ def test_places_filtering_ranking_and_formatting():
         search="Chinese restaurants in Austin Texas 78701",
         named_place=False,
     )
+    assert "Phone: (512) 555-0199" in formatted
+    assert "Phone: none" in formatted  # Solid Favorite has no nationalPhoneNumber
     assert "Website: https://topgem.example.com" in formatted
     assert "Website: none" in formatted  # Solid Favorite has no websiteUri
 
