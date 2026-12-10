@@ -1,0 +1,16 @@
+.git
+.gitignore
+.venv
+__pycache__
+.pytest_cache
+.env
+.env.local
+.env.*.local
+client_secret*.json
+credentials.json
+token.json
+tests/
+scripts/
+dispatch-rule.json
+scheduler-worker/
+.DS_Store

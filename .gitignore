@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.env.local
+.env.*.local
+client_secret*.json
+credentials.json
+token.json
+.DS_Store
+node_modules/
+.wrangler/
+livekit.toml
+scheduler-worker/wrangler.jsonc

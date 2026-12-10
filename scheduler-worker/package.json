@@ -1,0 +1,18 @@
+{
+  "name": "voice-ai-outbound-scheduler",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "types": "wrangler types",
+    "db:migrate:local": "wrangler d1 execute voice-ai-outbound-calls --local --file=./schema.sql",
+    "db:migrate:remote": "wrangler d1 execute voice-ai-outbound-calls --remote --file=./schema.sql"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260401.0",
+    "typescript": "^5.8.0",
+    "wrangler": "^4.15.0"
+  }
+}

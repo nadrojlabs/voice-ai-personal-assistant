@@ -1,0 +1,18 @@
+{
+  "dispatch_rule": {
+    "name": "Voice AI Personal Assistant Inbound",
+    "hide_phone_number": false,
+    "rule": {
+      "dispatch_rule_individual": {
+        "room_prefix": "voice-"
+      }
+    },
+    "room_config": {
+      "agents": [
+        {
+          "agent_name": "voice-ai-personal-assistant"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,491 @@
+"""Unit tests for the driving personal voice assistant."""
+
+from __future__ import annotations
+
+import base64
+from datetime import datetime
+from email import message_from_bytes
+from zoneinfo import ZoneInfo
+
+from types import SimpleNamespace
+
+from driving_assistant.agent import (
+    DrivingVoiceAssistant,
+    OutboundBookingAgent,
+    _build_ack_player,
+    _build_realtime_input_config,
+    _build_thinking_config,
+)
+from driving_assistant.config import Settings, normalize_phone_number
+from driving_assistant.prompts import (
+    build_outbound_instructions,
+    build_system_instructions,
+)
+from driving_assistant.tools.outbound_tools import (
+    build_outbound_task_payload,
+    build_outcome_email_html,
+    make_outbound_call_tools,
+    parse_dtmf_sequence,
+    parse_job_metadata,
+)
+from driving_assistant.tools.calendar_tools import (
+    format_event_for_voice,
+    parse_local_datetime,
+)
+from driving_assistant.tools.docs_tools import (
+    escape_drive_query,
+    extract_doc_text,
+    get_doc_append_index,
+)
+from driving_assistant.tools.email_tools import (
+    build_raw_html_draft,
+    extract_email_body,
+)
+from driving_assistant.tools.gemini_agent_tools import (
+    extract_interaction_text,
+    format_deep_research_bookmark,
+    parse_deep_research_bookmark,
+    plain_text_to_simple_html,
+)
+from driving_assistant.tools.places_tool import (
+    extract_neighborhood,
+    format_places_response,
+    format_price_level,
+    normalize_places_query,
+    rank_and_filter_places,
+)
+
+
+def _sample_settings(**overrides) -> Settings:
+    base = dict(
+        agent_name="driving-assistant",
+        google_api_key="test-key",
+        gemini_live_model="gemini-4-live",
+        gemini_voice="Aoede",
+        gemini_search_model="gemini-3.8-flash",
+        gemini_analysis_model="gemini-4-hydrogen",
+        gemini_deep_research_agent="deep-research-preview-04-2026",
+        gemini_vad_start_sensitivity="LOW",
+        gemini_vad_silence_ms=700,
+        gemini_thinking_level="MINIMAL",
+        thinking_sound_volume=0.65,
+        google_places_api_key="places-key",
+        google_oauth_client_id="client-id",
+        google_oauth_client_secret="client-secret",
+        google_oauth_refresh_token="refresh-token",
+        owner_email="user@example.com",
+        timezone="America/Phoenix",
+        greeting="Hi Alex, I'm here to help, what do you need?",
+        default_location_text="Austin, Texas 78701",
+        default_lat=30.2672,
+        default_lng=-97.7431,
+        default_radius_meters=10000.0,
+        allowed_caller_numbers=frozenset({"+15555551234"}),
+        allow_all_callers=False,
+    )
+    base.update(overrides)
+    return Settings(**base)
+
+
+def test_build_system_instructions_injects_local_datetime():
+    fixed = datetime(2026, 12, 5, 16, 5, tzinfo=ZoneInfo("UTC"))  # 9:05 AM MST
+    prompt = build_system_instructions(
+        owner_email="user@example.com",
+        timezone_name="America/Phoenix",
+        default_location_text="Austin, Texas 78701",
+        now=fixed,
+    )
+    assert "Today is Saturday, December 5, 2026." in prompt
+    assert "The current time is 9:05 AM." in prompt
+    assert "{{" not in prompt
+    assert "user@example.com" in prompt
+    assert "Austin, Texas 78701" in prompt
+    assert "end_voice_ai_assistant_call" in prompt
+    assert "I am driving" not in prompt
+    assert "outbound appointment scheduling" in prompt
+
+
+def test_phone_normalization_and_caller_allowlist():
+    assert normalize_phone_number("(555) 555-1234") == "+15555551234"
+    assert normalize_phone_number("1-555-555-1234") == "+15555551234"
+    assert normalize_phone_number("sip:+15555551234@sip.livekit.cloud") == "+15555551234"
+    assert normalize_phone_number("tel:+15555551234") == "+15555551234"
+    assert normalize_phone_number("") == ""
+
+    settings = _sample_settings(allowed_caller_numbers=frozenset({"+15555551234"}))
+    assert settings.is_caller_allowed("+15555551234") is True
+    assert settings.is_caller_allowed("(555) 555-1234") is True
+    assert settings.is_caller_allowed("sip:+15555551234@sip.livekit.cloud") is True
+    assert settings.is_caller_allowed("+15555559999") is False
+    assert settings.is_caller_allowed(None) is False
+
+    # Fail closed when allowlist is empty and allow_all_callers is False
+    closed = _sample_settings(allowed_caller_numbers=frozenset(), allow_all_callers=False)
+    assert closed.is_caller_allowed("+15555551234") is False
+
+    # Explicit opt-in allows callers
+    open_cfg = _sample_settings(allowed_caller_numbers=frozenset(), allow_all_callers=True)
+    assert open_cfg.is_caller_allowed("+15555559999") is True
+
+
+def test_places_filtering_ranking_and_formatting():
+    sample_places = [
+        {
+            "displayName": {"text": "Low Rating Spot"},
+            "rating": 4.2,
+            "userRatingCount": 800,
+            "priceLevel": "PRICE_LEVEL_INEXPENSIVE",
+            "formattedAddress": "100 Main St, Austin, TX 78701",
+            "addressComponents": [{"longText": "Downtown", "types": ["neighborhood"]}],
+        },
+        {
+            "displayName": {"text": "Too Few Reviews"},
+            "rating": 4.9,
+            "userRatingCount": 42,
+            "priceLevel": "PRICE_LEVEL_MODERATE",
+            "formattedAddress": "200 Main St, Austin, TX 78701",
+        },
+        {
+            "displayName": {"text": "Top Rated Gem"},
+            "rating": 4.8,
+            "userRatingCount": 950,
+            "priceLevel": "PRICE_LEVEL_MODERATE",
+            "primaryTypeDisplayName": {"text": "Chinese Restaurant"},
+            "formattedAddress": "300 Congress Ave, Austin, TX 78701",
+            "addressComponents": [{"longText": "East Cesar Chavez", "types": ["neighborhood"]}],
+            "websiteUri": "https://topgem.example.com",
+            "googleMapsUri": "https://maps.google.com/?cid=1",
+        },
+        {
+            "displayName": {"text": "Solid Favorite"},
+            "rating": 4.5,
+            "userRatingCount": 1200,
+            "priceLevel": "PRICE_LEVEL_INEXPENSIVE",
+            "primaryTypeDisplayName": {"text": "Noodle Shop"},
+            "formattedAddress": "400 Lamar Blvd, Austin, TX 78701",
+            "googleMapsUri": "https://maps.google.com/?cid=2",
+        },
+        {
+            "displayName": {"text": "Third Place"},
+            "rating": 4.4,
+            "userRatingCount": 250,
+            "priceLevel": "PRICE_LEVEL_EXPENSIVE",
+            "formattedAddress": "500 Guadalupe St, Austin, TX 78701",
+        },
+        {
+            "displayName": {"text": "Fourth Place"},
+            "rating": 4.3,
+            "userRatingCount": 120,
+            "priceLevel": "PRICE_LEVEL_MODERATE",
+            "formattedAddress": "600 Guadalupe St, Austin, TX 78701",
+        },
+    ]
+
+    cuisine_results = rank_and_filter_places(
+        sample_places, named_place=False, max_results=3
+    )
+    names = [p["displayName"]["text"] for p in cuisine_results]
+    assert len(names) == 3
+    assert "Low Rating Spot" not in names
+    assert "Too Few Reviews" not in names
+    assert names[0] == "Top Rated Gem"
+
+    five_results = rank_and_filter_places(
+        sample_places, named_place=False, max_results=5
+    )
+    assert len(five_results) == 4  # all 4 qualified spots returned when max_results=5
+
+    # Named place lookup does not apply the cutoff
+    named_results = rank_and_filter_places(sample_places[:2], named_place=True)
+    assert [p["displayName"]["text"] for p in named_results] == [
+        "Low Rating Spot",
+        "Too Few Reviews",
+    ]
+
+    assert format_price_level("PRICE_LEVEL_MODERATE") == "moderate"
+    assert format_price_level(None) == "price not listed"
+    assert extract_neighborhood(sample_places[2]) == "East Cesar Chavez"
+
+    formatted = format_places_response(
+        cuisine_results,
+        search="Chinese restaurants in Austin Texas 78701",
+        named_place=False,
+    )
+    assert "Website: https://topgem.example.com" in formatted
+    assert "Website: none" in formatted  # Solid Favorite has no websiteUri
+
+    q1, bias1 = normalize_places_query("restaurants near me", "Austin, Texas 78701")
+    assert q1 == "restaurants in Austin, Texas 78701"
+    assert bias1 is True
+
+    q2, bias2 = normalize_places_query("tacos in Dallas, Texas", "Austin, Texas 78701")
+    assert q2 == "tacos in Dallas, Texas"
+    assert bias2 is False
+
+    # ZIP code and street match must outrank higher-review places in other ZIP codes
+    zip_ranked = rank_and_filter_places(
+        [
+            {
+                "displayName": {"text": "Far Away Spot"},
+                "rating": 4.7,
+                "userRatingCount": 2000,
+                "formattedAddress": "15000 N Burnet Rd, Austin, TX 78758",
+            },
+            {
+                "displayName": {"text": "Right On Street 78701"},
+                "rating": 4.4,
+                "userRatingCount": 140,
+                "formattedAddress": "921 E Cesar Chavez St, Austin, TX 78701",
+            },
+            {
+                "displayName": {"text": "Also In 78701"},
+                "rating": 4.5,
+                "userRatingCount": 350,
+                "formattedAddress": "1019 Congress Ave, Austin, TX 78701",
+            },
+        ],
+        named_place=False,
+        search="Chinese restaurant on Cesar Chavez in 78701",
+    )
+    assert [p["displayName"]["text"] for p in zip_ranked][:2] == [
+        "Right On Street 78701",
+        "Also In 78701",
+    ]
+
+
+def test_email_html_draft_and_body_extraction():
+    raw = build_raw_html_draft(
+        to_email="user@example.com",
+        subject="Local Chinese Restaurants",
+        html_body="Place One<br>Address One<br><br>Place Two<br>Address Two",
+        in_reply_to="<msg-123@example.com>",
+    )
+    decoded = message_from_bytes(base64.urlsafe_b64decode(raw))
+    assert decoded["To"] == "user@example.com"
+    assert decoded["Subject"] == "Local Chinese Restaurants"
+    assert decoded["In-Reply-To"] == "<msg-123@example.com>"
+    assert decoded.get_content_type() == "text/html"
+    payload_text = decoded.get_payload(decode=True).decode("utf-8")
+    assert "<br><br>" in payload_text
+
+    encoded_plain = base64.urlsafe_b64encode(b"Hello from Austin").decode("ascii")
+    body = extract_email_body(
+        {
+            "mimeType": "multipart/alternative",
+            "parts": [{"mimeType": "text/plain", "body": {"data": encoded_plain}}],
+        }
+    )
+    assert body == "Hello from Austin"
+
+
+def test_calendar_datetime_parsing_and_formatting():
+    dt = parse_local_datetime("2026-12-05T14:30:00", "America/Phoenix")
+    assert dt.utcoffset().total_seconds() == -7 * 3600
+
+    formatted = format_event_for_voice(
+        {
+            "id": "evt_1",
+            "summary": "Dentist",
+            "start": {"dateTime": "2026-12-05T14:30:00-07:00"},
+            "end": {"dateTime": "2026-12-05T15:30:00-07:00"},
+            "location": "Congress Ave",
+        },
+        "America/Phoenix",
+    )
+    assert "Title: Dentist" in formatted
+    assert "2:30 PM to 3:30 PM" in formatted
+    assert "Location: Congress Ave" in formatted
+
+
+def test_google_docs_helpers():
+    doc = {
+        "title": "Trip Ideas",
+        "body": {
+            "content": [
+                {"startIndex": 0, "endIndex": 1},
+                {
+                    "startIndex": 1,
+                    "endIndex": 15,
+                    "paragraph": {
+                        "elements": [{"textRun": {"content": "Weekend plan\n"}}]
+                    },
+                },
+            ]
+        },
+    }
+    assert extract_doc_text(doc) == "Weekend plan"
+    assert get_doc_append_index(doc) == 14
+    assert get_doc_append_index({"body": {"content": []}}) == 1
+    assert escape_drive_query("Alex's \\ notes") == "Alex\\'s \\\\ notes"
+
+
+def test_gemini_agent_helpers():
+    bookmark = format_deep_research_bookmark(
+        interaction_id="int_abc123",
+        topic="Austin commercial real estate",
+        save_gmail_draft=True,
+        started_at="2026-12-05 09:00 AM MST",
+    )
+    parsed = parse_deep_research_bookmark(bookmark)
+    assert parsed == {
+        "interaction_id": "int_abc123",
+        "save_gmail_draft": True,
+        "topic": "Austin commercial real estate",
+    }
+    assert parse_deep_research_bookmark("Final completed report text") is None
+
+    assert extract_interaction_text(SimpleNamespace(output_text="Final Report")) == "Final Report"
+    fallback = SimpleNamespace(
+        output_text=None,
+        steps=[SimpleNamespace(text="Fallback step text")],
+    )
+    assert extract_interaction_text(fallback) == "Fallback step text"
+
+    html_out = plain_text_to_simple_html("Heading & Co\nLine 2\n\nParagraph 2")
+    assert html_out == "Heading &amp; Co<br>Line 2<br><br>Paragraph 2"
+
+
+async def test_realtime_vad_and_thinking_config():
+    cfg = _build_realtime_input_config(_sample_settings(gemini_vad_start_sensitivity="LOW"))
+    assert cfg is not None
+    aad = cfg.automatic_activity_detection
+    assert aad is not None
+    assert aad.start_of_speech_sensitivity.name == "START_SENSITIVITY_LOW"
+    assert aad.silence_duration_ms == 700
+    assert _build_realtime_input_config(_sample_settings(gemini_vad_start_sensitivity="DEFAULT")) is None
+
+    tc = _build_thinking_config("gemini-4-live", _sample_settings(gemini_thinking_level="MINIMAL"))
+    assert tc is not None and tc.thinking_level.name == "MINIMAL"
+    # gemini-3.8-live rejects thinking_level on Gemini Developer API
+    assert _build_thinking_config("gemini-3.8-live", _sample_settings()) is None
+
+    player = _build_ack_player(_sample_settings(thinking_sound_volume=0.65))
+    assert player is not None
+    for category in ("places", "search", "calendar", "email", "draft", "docs", "research"):
+        clip = player.clip_path(category)
+        assert clip is not None and clip.exists(), f"Missing ack clip for {category}"
+    await player._player._audio_mixer.aclose()
+    await player._player._audio_source.aclose()
+    assert _build_ack_player(_sample_settings(thinking_sound_volume=0.0)) is None
+
+
+def test_agent_registers_all_expected_tools():
+    settings = _sample_settings()
+    instructions = build_system_instructions()
+    assistant = DrivingVoiceAssistant(instructions=instructions, settings=settings)
+
+    tool_names = {tool.info.name for tool in assistant.tools}
+    expected = {
+        "web_search",
+        "find_places",
+        "list_calendar_events",
+        "create_calendar_event",
+        "update_calendar_event",
+        "list_recent_emails",
+        "read_email",
+        "send_email_to_self",
+        "create_email_draft",
+        "create_google_doc",
+        "append_to_google_doc",
+        "find_google_docs",
+        "read_google_doc",
+        "start_deep_research",
+        "check_deep_research",
+        "draft_deep_analysis",
+        "schedule_outbound_call",
+        "list_scheduled_calls",
+        "cancel_scheduled_call",
+        "end_voice_ai_assistant_call",
+    }
+    assert expected == tool_names
+
+
+def test_outbound_dtmf_and_metadata_helpers():
+    assert parse_dtmf_sequence("1, 204*#") == [
+        (1, "1"),
+        (2, "2"),
+        (0, "0"),
+        (4, "4"),
+        (10, "*"),
+        (11, "#"),
+    ]
+    assert parse_dtmf_sequence("abc") == []
+
+    assert parse_job_metadata(None) == {}
+    assert parse_job_metadata("not-json") == {}
+    assert parse_job_metadata('{"mode": "outbound", "task_id": "t1"}') == {
+        "mode": "outbound",
+        "task_id": "t1",
+    }
+
+
+def test_outbound_payload_prompt_and_outcome_email():
+    settings = _sample_settings(
+        agent_name="voice-ai-personal-assistant",
+        user_full_name="Alex Rivera",
+        user_callback_phone="+15555550100",
+        user_vehicle_info="2024 Honda CR-V",
+    )
+    payload = build_outbound_task_payload(
+        settings=settings,
+        target_name="Metro Auto Service",
+        target_phone="(555) 555-0199",
+        call_at_iso="2026-12-10T07:30:00",
+        objective="Schedule an oil change and tire rotation",
+        constraints="Only Tuesday or Wednesday before 10 AM",
+        task_id="call_test123",
+    )
+    assert payload["mode"] == "outbound"
+    assert payload["task_id"] == "call_test123"
+    assert payload["target_phone_e164"] == "+15555550199"
+    assert payload["call_at_iso"].endswith("-07:00")
+    assert payload["user_details"]["vehicle"] == "2024 Honda CR-V"
+    assert "+15555550100" in payload["fallback_instructions"]
+
+    fixed = datetime(2026, 12, 10, 14, 30, tzinfo=ZoneInfo("UTC"))  # 7:30 AM MST
+    outbound_prompt = build_outbound_instructions(payload, settings, now=fixed)
+    assert "Metro Auto Service" in outbound_prompt
+    assert "AI assistant calling on behalf of Alex Rivera" in outbound_prompt
+    assert "Only Tuesday or Wednesday before 10 AM" in outbound_prompt
+    assert "2024 Honda CR-V" in outbound_prompt
+    assert "send_dtmf" in outbound_prompt
+    assert "complete_call" in outbound_prompt
+
+    subject, html_body = build_outcome_email_html(
+        task_data=payload,
+        status="confirmed",
+        summary="Booked for Tuesday Dec 15 at 8:30 AM.\nConfirmation #A123 & loaner reserved.",
+        timezone_name="America/Phoenix",
+        now=fixed,
+    )
+    assert subject == "Outbound Call Update (confirmed): Metro Auto Service"
+    assert "Confirmation #A123 &amp; loaner reserved." in html_body
+    assert "<br>" in html_body
+
+    fake_ctx = SimpleNamespace(room=SimpleNamespace(name="outbound-call_test123"))
+    outbound_agent = OutboundBookingAgent(
+        instructions=outbound_prompt,
+        tools=make_outbound_call_tools(ctx=fake_ctx, settings=settings, task_data=payload),
+    )
+    assert {t.info.name for t in outbound_agent.tools} == {"send_dtmf", "complete_call"}
+
+    # Relative delay_minutes uses live clock instead of stale prompt clock
+    delayed = build_outbound_task_payload(
+        settings=settings,
+        target_name="Test Shop",
+        target_phone="555-555-0100",
+        objective="Test delay",
+        delay_minutes=2,
+        now=fixed,
+    )
+    assert delayed["call_at_iso"] == "2026-12-10T07:32:00-07:00"
+
+    immediate = build_outbound_task_payload(
+        settings=settings,
+        target_name="Test Shop",
+        target_phone="555-555-0100",
+        objective="Test immediate",
+        call_now=True,
+        now=fixed,
+    )
+    assert immediate["call_at_iso"] == "2026-12-10T07:30:00-07:00"
