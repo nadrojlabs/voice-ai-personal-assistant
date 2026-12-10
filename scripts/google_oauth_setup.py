@@ -26,7 +26,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from google_auth_oauthlib.flow import InstalledAppFlow
 
-from driving_assistant.tools.google_auth import GOOGLE_SCOPES
+from voice_assistant.tools.google_auth import GOOGLE_SCOPES
 
 
 def main() -> int:

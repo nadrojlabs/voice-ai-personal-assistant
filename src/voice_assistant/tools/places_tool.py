@@ -12,8 +12,8 @@ from typing import Any
 import httpx
 from livekit.agents import function_tool
 
-from driving_assistant.audio_acks import ToolAckPlayer, maybe_track_tool
-from driving_assistant.config import Settings
+from voice_assistant.audio_acks import ToolAckPlayer, maybe_track_tool
+from voice_assistant.config import Settings
 
 logger = logging.getLogger(__name__)
 
@@ -231,7 +231,7 @@ def rank_and_filter_places(
     center: tuple[float, float] | None = None,
     max_results: int = 5,
 ) -> list[dict[str, Any]]:
-    """Filter and rank places according to the driving assistant rules.
+    """Filter and rank places according to the voice assistant rules.
 
     - For food/cuisine searches (named_place=False): skip places under 4.3 stars
       or under 100 reviews, balance rating, review count, real-world distance, and

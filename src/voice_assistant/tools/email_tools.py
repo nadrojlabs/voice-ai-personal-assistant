@@ -13,9 +13,9 @@ from typing import Any
 
 from livekit.agents import function_tool
 
-from driving_assistant.audio_acks import ToolAckPlayer, maybe_track_tool
-from driving_assistant.config import Settings
-from driving_assistant.tools.google_auth import build_gmail_service
+from voice_assistant.audio_acks import ToolAckPlayer, maybe_track_tool
+from voice_assistant.config import Settings
+from voice_assistant.tools.google_auth import build_gmail_service
 
 logger = logging.getLogger(__name__)
 
@@ -241,7 +241,7 @@ def _send_email_to_self_sync(
     """Send an HTML email strictly to settings.owner_email (never to third parties)."""
     service = build_gmail_service(settings)
     recipient = settings.owner_email
-    final_subject = subject.strip() or "Note from Driving Assistant"
+    final_subject = subject.strip() or "Note from Voice AI Personal Assistant"
     raw = build_raw_html_draft(
         to_email=recipient,
         subject=final_subject,

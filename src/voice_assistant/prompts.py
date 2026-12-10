@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from driving_assistant.config import Settings
+from voice_assistant.config import Settings
 
 
 def build_system_instructions(

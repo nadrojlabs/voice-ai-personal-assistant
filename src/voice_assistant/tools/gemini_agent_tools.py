@@ -14,15 +14,15 @@ from google import genai
 from google.genai import types
 from livekit.agents import function_tool
 
-from driving_assistant.audio_acks import ToolAckPlayer, maybe_track_tool
-from driving_assistant.config import Settings
-from driving_assistant.tools.docs_tools import (
+from voice_assistant.audio_acks import ToolAckPlayer, maybe_track_tool
+from voice_assistant.config import Settings
+from voice_assistant.tools.docs_tools import (
     escape_drive_query,
     extract_doc_text,
     replace_google_doc_content_sync,
 )
-from driving_assistant.tools.email_tools import _create_draft_sync
-from driving_assistant.tools.google_auth import build_docs_service, build_drive_service
+from voice_assistant.tools.email_tools import _create_draft_sync
+from voice_assistant.tools.google_auth import build_docs_service, build_drive_service
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +57,7 @@ def format_deep_research_bookmark(
         f"Started: {started_at}\n"
         f"Topic: {topic}\n\n"
         "Gemini Deep Research is currently running on Google's servers. "
-        "Ask your driving assistant to check deep research status in a few minutes "
+        "Ask your voice assistant to check deep research status in a few minutes "
         "to populate this document with the finished report."
     )
 
@@ -188,7 +188,7 @@ async def _summarize_for_voice(text: str, settings: Settings) -> str:
             model=settings.gemini_search_model,
             contents=(
                 "Summarize the key takeaway of this document in two short, plain spoken "
-                "sentences suitable while driving. No markdown, lists, or URLs.\n\n"
+                "sentences suitable for voice. No markdown, lists, or URLs.\n\n"
                 + excerpt
             ),
             config=types.GenerateContentConfig(temperature=0.2),

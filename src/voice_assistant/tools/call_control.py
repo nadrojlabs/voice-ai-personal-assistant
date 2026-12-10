@@ -8,7 +8,7 @@ from livekit.agents.llm import ToolFlag
 from livekit.agents.llm.tool_context import Toolset
 
 
-class EndDrivingAssistantCallTool(EndCallTool):
+class EndVoiceAssistantCallTool(EndCallTool):
     """LiveKit EndCallTool registered under the name 'end_voice_ai_assistant_call'."""
 
     def __init__(self) -> None:

@@ -15,10 +15,10 @@ import httpx
 from livekit import api
 from livekit.agents import JobContext, function_tool
 
-from driving_assistant.audio_acks import ToolAckPlayer, maybe_track_tool
-from driving_assistant.config import Settings, normalize_phone_number
-from driving_assistant.tools.calendar_tools import parse_local_datetime
-from driving_assistant.tools.email_tools import _send_email_to_self_sync
+from voice_assistant.audio_acks import ToolAckPlayer, maybe_track_tool
+from voice_assistant.config import Settings, normalize_phone_number
+from voice_assistant.tools.calendar_tools import parse_local_datetime
+from voice_assistant.tools.email_tools import _send_email_to_self_sync
 
 logger = logging.getLogger(__name__)
 

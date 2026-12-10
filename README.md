@@ -133,12 +133,12 @@ lk app env -w
 
 Run in terminal voice console mode (uses your computer mic/speakers, bypasses SIP allowlist):
 ```bash
-uv run python -m driving_assistant.agent console
+uv run python -m voice_assistant.agent console
 ```
 
 Or connect to LiveKit Cloud's Agents Playground in dev mode:
 ```bash
-uv run python -m driving_assistant.agent dev
+uv run python -m voice_assistant.agent dev
 ```
 
 Run the unit test suite:

@@ -14,7 +14,7 @@ import re
 import shutil
 from pathlib import Path
 
-from driving_assistant.config import normalize_phone_number
+from voice_assistant.config import normalize_phone_number
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ENV_EXAMPLE = PROJECT_ROOT / ".env.example"

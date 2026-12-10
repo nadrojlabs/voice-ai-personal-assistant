@@ -1,7 +1,7 @@
 """Generate short spoken acknowledgment WAV clips in the configured Gemini voice.
 
 Run once (or whenever you switch GEMINI_VOICE) to regenerate the bundled WAV files
-under src/driving_assistant/assets/acks/.
+under src/voice_assistant/assets/acks/.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from google import genai
 
-from driving_assistant.config import Settings
+from voice_assistant.config import Settings
 
 ACK_PHRASES: dict[str, str] = {
     "places": "One second, looking up places now.",
@@ -32,7 +32,7 @@ def main() -> int:
     out_dir = (
         Path(__file__).resolve().parents[1]
         / "src"
-        / "driving_assistant"
+        / "voice_assistant"
         / "assets"
         / "acks"
     )

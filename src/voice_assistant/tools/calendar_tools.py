@@ -10,9 +10,9 @@ from zoneinfo import ZoneInfo
 
 from livekit.agents import function_tool
 
-from driving_assistant.audio_acks import ToolAckPlayer, maybe_track_tool
-from driving_assistant.config import Settings
-from driving_assistant.tools.google_auth import build_calendar_service
+from voice_assistant.audio_acks import ToolAckPlayer, maybe_track_tool
+from voice_assistant.config import Settings
+from voice_assistant.tools.google_auth import build_calendar_service
 
 logger = logging.getLogger(__name__)
 

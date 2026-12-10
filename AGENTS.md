@@ -3,10 +3,10 @@
 This repository is designed so any AI coding agent (Antigravity, Claude Code, Gemini CLI, Codex, Cursor) can set up, customize, test, and deploy **Voice AI Personal Assistant** end-to-end for a user.
 
 ## Repository Map
-- `src/driving_assistant/agent.py` — LiveKit Cloud `AgentServer` entrypoint (dual-mode: inbound personal assistant + `mode == "outbound"` automated calling agent).
-- `src/driving_assistant/config.py` — Environment-driven `Settings` dataclass and E.164 phone normalization / caller-ID allowlist.
-- `src/driving_assistant/prompts.py` — Inbound (`build_system_instructions`) and outbound (`build_outbound_instructions`) system prompts.
-- `src/driving_assistant/tools/` — LiveKit function tools (`search_tool.py`, `places_tool.py`, `calendar_tools.py`, `email_tools.py`, `docs_tools.py`, `gemini_agent_tools.py`, `outbound_tools.py`, `call_control.py`).
+- `src/voice_assistant/agent.py` — LiveKit Cloud `AgentServer` entrypoint (dual-mode: inbound personal assistant + `mode == "outbound"` automated calling agent).
+- `src/voice_assistant/config.py` — Environment-driven `Settings` dataclass and E.164 phone normalization / caller-ID allowlist.
+- `src/voice_assistant/prompts.py` — Inbound (`build_system_instructions`) and outbound (`build_outbound_instructions`) system prompts.
+- `src/voice_assistant/tools/` — LiveKit function tools (`search_tool.py`, `places_tool.py`, `calendar_tools.py`, `email_tools.py`, `docs_tools.py`, `gemini_agent_tools.py`, `outbound_tools.py`, `call_control.py`).
 - `scripts/setup_env.py` — Interactive personalization wizard (asks for name, email, phone, timezone, city/ZIP, greeting) and writes `.env.local`.
 - `scripts/google_oauth_setup.py` — One-time local OAuth flow to obtain a Google refresh token (Calendar, Gmail, Docs, Drive).
 - `scripts/twilio_outbound_setup.py` — One-command Twilio Elastic SIP Trunk + LiveKit Outbound SIP Trunk provisioning script.

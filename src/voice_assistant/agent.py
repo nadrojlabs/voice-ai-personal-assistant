@@ -11,15 +11,15 @@ from livekit import agents, api, rtc
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext, room_io
 from livekit.plugins import google, noise_cancellation
 
-from driving_assistant.audio_acks import ToolAckPlayer
-from driving_assistant.config import Settings, normalize_phone_number
-from driving_assistant.prompts import (
+from voice_assistant.audio_acks import ToolAckPlayer
+from voice_assistant.config import Settings, normalize_phone_number
+from voice_assistant.prompts import (
     build_outbound_instructions,
     build_system_instructions,
 )
-from driving_assistant.tools import build_all_tools
-from driving_assistant.tools.email_tools import _send_email_to_self_sync
-from driving_assistant.tools.outbound_tools import (
+from voice_assistant.tools import build_all_tools
+from voice_assistant.tools.email_tools import _send_email_to_self_sync
+from voice_assistant.tools.outbound_tools import (
     build_outcome_email_html,
     make_outbound_call_tools,
     parse_job_metadata,
@@ -31,8 +31,8 @@ _BOOTSTRAP_SETTINGS = Settings.from_env()
 server = AgentServer()
 
 
-class DrivingVoiceAssistant(Agent):
-    """Hands-free personal voice assistant configured for driving safety."""
+class VoicePersonalAssistant(Agent):
+    """Hands-free Voice AI Personal Assistant."""
 
     def __init__(
         self,
@@ -238,7 +238,7 @@ async def _run_outbound_session(
 
 
 @server.rtc_session(agent_name=_BOOTSTRAP_SETTINGS.agent_name)
-async def driving_assistant_session(ctx: JobContext) -> None:
+async def voice_assistant_session(ctx: JobContext) -> None:
     """Handle an incoming phone call, LiveKit room session, or scheduled outbound call."""
     settings = Settings.from_env()
     await ctx.connect()
@@ -290,7 +290,7 @@ async def driving_assistant_session(ctx: JobContext) -> None:
     )
 
     ack_player = _build_ack_player(settings)
-    assistant = DrivingVoiceAssistant(
+    assistant = VoicePersonalAssistant(
         instructions=instructions,
         settings=settings,
         ack_player=ack_player,

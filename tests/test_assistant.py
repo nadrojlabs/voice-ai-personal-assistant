@@ -1,4 +1,4 @@
-"""Unit tests for the driving personal voice assistant."""
+"""Unit tests for the Voice AI Personal Assistant."""
 
 from __future__ import annotations
 
@@ -9,45 +9,45 @@ from zoneinfo import ZoneInfo
 
 from types import SimpleNamespace
 
-from driving_assistant.agent import (
-    DrivingVoiceAssistant,
+from voice_assistant.agent import (
+    VoicePersonalAssistant,
     OutboundBookingAgent,
     _build_ack_player,
     _build_realtime_input_config,
     _build_thinking_config,
 )
-from driving_assistant.config import Settings, normalize_phone_number
-from driving_assistant.prompts import (
+from voice_assistant.config import Settings, normalize_phone_number
+from voice_assistant.prompts import (
     build_outbound_instructions,
     build_system_instructions,
 )
-from driving_assistant.tools.outbound_tools import (
+from voice_assistant.tools.outbound_tools import (
     build_outbound_task_payload,
     build_outcome_email_html,
     make_outbound_call_tools,
     parse_dtmf_sequence,
     parse_job_metadata,
 )
-from driving_assistant.tools.calendar_tools import (
+from voice_assistant.tools.calendar_tools import (
     format_event_for_voice,
     parse_local_datetime,
 )
-from driving_assistant.tools.docs_tools import (
+from voice_assistant.tools.docs_tools import (
     escape_drive_query,
     extract_doc_text,
     get_doc_append_index,
 )
-from driving_assistant.tools.email_tools import (
+from voice_assistant.tools.email_tools import (
     build_raw_html_draft,
     extract_email_body,
 )
-from driving_assistant.tools.gemini_agent_tools import (
+from voice_assistant.tools.gemini_agent_tools import (
     extract_interaction_text,
     format_deep_research_bookmark,
     parse_deep_research_bookmark,
     plain_text_to_simple_html,
 )
-from driving_assistant.tools.places_tool import (
+from voice_assistant.tools.places_tool import (
     extract_neighborhood,
     format_places_response,
     format_price_level,
@@ -58,7 +58,7 @@ from driving_assistant.tools.places_tool import (
 
 def _sample_settings(**overrides) -> Settings:
     base = dict(
-        agent_name="driving-assistant",
+        agent_name="voice-ai-personal-assistant",
         google_api_key="test-key",
         gemini_live_model="gemini-4-live",
         gemini_voice="Aoede",
@@ -375,7 +375,7 @@ async def test_realtime_vad_and_thinking_config():
 def test_agent_registers_all_expected_tools():
     settings = _sample_settings()
     instructions = build_system_instructions()
-    assistant = DrivingVoiceAssistant(instructions=instructions, settings=settings)
+    assistant = VoicePersonalAssistant(instructions=instructions, settings=settings)
 
     tool_names = {tool.info.name for tool in assistant.tools}
     expected = {

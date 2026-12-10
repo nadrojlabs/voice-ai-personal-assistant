@@ -25,5 +25,5 @@ RUN uv sync --frozen --no-dev
 RUN chown -R appuser:appuser /app /home/appuser
 USER appuser
 
-ENTRYPOINT ["uv", "run", "--no-sync", "python", "-m", "driving_assistant.agent"]
+ENTRYPOINT ["uv", "run", "--no-sync", "python", "-m", "voice_assistant.agent"]
 CMD ["start"]
