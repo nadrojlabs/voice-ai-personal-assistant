@@ -19,7 +19,10 @@ from voice_assistant.audio_acks import ToolAckPlayer, maybe_track_tool
 from voice_assistant.config import Settings, normalize_phone_number
 from voice_assistant.tools.calendar_tools import parse_local_datetime
 from voice_assistant.tools.email_tools import _send_email_to_self_sync
-from voice_assistant.tools.telegram_hitl import make_telegram_hitl_tools
+from voice_assistant.tools.telegram_hitl import (
+    make_telegram_hitl_tools,
+    notify_owner_of_outcome,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -162,7 +165,7 @@ async def _dispatch_outbound_now(
         return "Cannot place the outbound call right now because LiveKit API credentials are missing."
     if not settings.livekit_outbound_trunk_id:
         return (
-            "Cannot place the outbound call right now because the Plivo outbound SIP trunk "
+            "Cannot place the outbound call right now because the outbound SIP trunk "
             "is not configured yet. Set LIVEKIT_OUTBOUND_TRUNK_ID first."
         )
 
@@ -289,7 +292,7 @@ def make_outbound_scheduling_tools(
                 trunk_note = (
                     ""
                     if settings.livekit_outbound_trunk_id
-                    else " Note: Plivo outbound trunk is not configured yet, so add LIVEKIT_OUTBOUND_TRUNK_ID before the call fires."
+                    else " Note: the outbound SIP trunk is not configured yet, so add LIVEKIT_OUTBOUND_TRUNK_ID before the call fires."
                 )
                 return (
                     f"Scheduled outbound call {call_id} to {payload['target_name']} "
@@ -465,6 +468,13 @@ def make_outbound_call_tools(
         except Exception as exc:
             logger.exception("Failed to send outbound call outcome email")
             email_status = f"Outcome logged, but email failed: {exc}"
+
+        await notify_owner_of_outcome(
+            settings,
+            target_name=str(task_data.get("target_name") or ""),
+            status=status,
+            summary=summary,
+        )
 
         asyncio.create_task(_delayed_delete_room(ctx, delay_seconds=2.5))
         return f"Call outcome recorded ({status}). {email_status} Hanging up now."

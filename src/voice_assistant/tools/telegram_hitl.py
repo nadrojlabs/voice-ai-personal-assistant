@@ -292,6 +292,67 @@ async def _wait_for_answer(
     return None
 
 
+_OUTCOME_ICONS = {
+    "confirmed": "✅",
+    "callback_requested": "📞",
+    "voicemail": "📼",
+    "no_answer": "🔕",
+    "dial_failed": "⚠️",
+    "failed": "⚠️",
+}
+
+
+def build_outcome_html(*, target_name: str, status: str, summary: str) -> str:
+    """Render a short Telegram summary of how an outbound call ended."""
+    status = status.strip() or "unknown"
+    icon = _OUTCOME_ICONS.get(status.lower(), "📋")
+    label = status.replace("_", " ")
+    return (
+        f"{icon} <b>Call finished: {html.escape(target_name or 'outbound call')}</b>\n"
+        f"<b>Status:</b> {html.escape(label)}\n\n"
+        f"{html.escape(summary.strip())}"
+    )
+
+
+async def notify_owner_of_outcome(
+    settings: Settings,
+    *,
+    target_name: str,
+    status: str,
+    summary: str,
+    client: httpx.AsyncClient | None = None,
+) -> bool:
+    """Text the owner the call outcome on Telegram. Best effort: never raises.
+
+    Returns True when Telegram accepted the message, False when it's not configured or failed.
+    """
+    if not settings.telegram_hitl_enabled:
+        return False
+    owns_client = client is None
+    if client is None:
+        client = httpx.AsyncClient(timeout=15)
+    base = f"{_TELEGRAM_API}/bot{settings.telegram_bot_token}"
+    try:
+        result = await _post(
+            client,
+            base,
+            "sendMessage",
+            chat_id=settings.telegram_owner_chat_id,
+            text=build_outcome_html(target_name=target_name, status=status, summary=summary),
+            parse_mode="HTML",
+        )
+        if not result.get("ok"):
+            logger.warning("Telegram outcome message rejected: %s", result.get("description"))
+            return False
+        return True
+    except Exception as exc:  # never log the exception text: it can contain the URL
+        logger.warning("Telegram outcome message failed (%s)", type(exc).__name__)
+        return False
+    finally:
+        if owns_client:
+            await client.aclose()
+
+
 def make_telegram_hitl_tools(settings: Settings, *, target_name: str = "") -> list[Any]:
     """Return the owner check-in tool, or nothing when Telegram isn't configured."""
     if not settings.telegram_hitl_enabled:

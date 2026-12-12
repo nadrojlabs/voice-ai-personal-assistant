@@ -20,7 +20,9 @@ from voice_assistant.tools.outbound_tools import (
 from voice_assistant.tools.telegram_hitl import (
     OwnerAnswer,
     ask_owner,
+    build_outcome_html,
     build_question_html,
+    notify_owner_of_outcome,
     build_reply_markup,
     format_answer_for_model,
     parse_owner_answer,
@@ -211,3 +213,59 @@ async def test_ask_owner_handles_send_failure_and_missing_config():
 
     unconfigured = await ask_owner(_sample_settings(), question="8:15?")
     assert "Unable to reach" in unconfigured
+
+
+def test_outcome_html_escapes_and_labels_status():
+    body = build_outcome_html(
+        target_name="Joe's <Bistro>", status="callback_requested", summary="Call back after 5 & ask for Sam"
+    )
+    assert body.startswith("📞 <b>Call finished: Joe&#x27;s &lt;Bistro&gt;</b>")
+    assert "<b>Status:</b> callback requested" in body
+    assert "after 5 &amp; ask for Sam" in body
+    assert build_outcome_html(target_name="", status="weird", summary="x").startswith("📋")
+
+
+async def test_notify_owner_of_outcome():
+    sent: list[dict] = []
+
+    def ok(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": 7}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(ok)) as client:
+        assert await notify_owner_of_outcome(
+            _hitl_settings(), target_name="Joe's", status="confirmed",
+            summary="Booked 8:15 PM, party of 4.", client=client,
+        )
+    assert sent[0]["chat_id"] == OWNER and sent[0]["parse_mode"] == "HTML"
+    assert "✅" in sent[0]["text"] and "Booked 8:15 PM" in sent[0]["text"]
+
+    def rejected(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json={"ok": False, "description": "bot was blocked"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(rejected)) as client:
+        assert not await notify_owner_of_outcome(
+            _hitl_settings(), target_name="x", status="failed", summary="y", client=client
+        )
+
+    def boom(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(boom)) as client:
+        assert not await notify_owner_of_outcome(
+            _hitl_settings(), target_name="x", status="failed", summary="y", client=client
+        )
+
+    assert not await notify_owner_of_outcome(
+        _sample_settings(), target_name="x", status="failed", summary="y"
+    )
+
+
+def test_outbound_caller_id_reads_new_and_old_env_names(monkeypatch):
+    from voice_assistant.config import Settings
+
+    monkeypatch.delenv("OUTBOUND_CALLER_ID", raising=False)
+    monkeypatch.setenv("PLIVO_CALLER_ID", "(602) 555-0100")
+    assert Settings.from_env().outbound_caller_id == "+16025550100"
+    monkeypatch.setenv("OUTBOUND_CALLER_ID", "+16025550199")
+    assert Settings.from_env().outbound_caller_id == "+16025550199"

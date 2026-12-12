@@ -215,7 +215,6 @@ def main() -> int:
 
     _upsert_env_value(ENV_LOCAL_PATH, "LIVEKIT_OUTBOUND_TRUNK_ID", livekit_trunk_id)
     _upsert_env_value(ENV_LOCAL_PATH, "OUTBOUND_CALLER_ID", phone_number)
-    _upsert_env_value(ENV_LOCAL_PATH, "PLIVO_CALLER_ID", phone_number)
 
     print("\n=== Done! ===")
     print(f"Twilio Trunk SID:          {trunk_sid}")
