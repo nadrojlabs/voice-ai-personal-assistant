@@ -19,6 +19,7 @@ from voice_assistant.audio_acks import ToolAckPlayer, maybe_track_tool
 from voice_assistant.config import Settings, normalize_phone_number
 from voice_assistant.tools.calendar_tools import parse_local_datetime
 from voice_assistant.tools.email_tools import _send_email_to_self_sync
+from voice_assistant.tools.telegram_hitl import make_telegram_hitl_tools
 
 logger = logging.getLogger(__name__)
 
@@ -468,4 +469,7 @@ def make_outbound_call_tools(
         asyncio.create_task(_delayed_delete_room(ctx, delay_seconds=2.5))
         return f"Call outcome recorded ({status}). {email_status} Hanging up now."
 
-    return [send_dtmf, complete_call]
+    hitl_tools = make_telegram_hitl_tools(
+        settings, target_name=str(task_data.get("target_name") or "")
+    )
+    return [send_dtmf, complete_call, *hitl_tools]

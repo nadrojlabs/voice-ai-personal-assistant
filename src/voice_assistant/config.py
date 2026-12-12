@@ -59,6 +59,15 @@ def parse_allowed_callers(raw: str | None) -> frozenset[str]:
     return frozenset(numbers)
 
 
+def _parse_timeout_seconds(raw: str | None, default: float = 90.0) -> float:
+    """Parse a timeout in seconds, clamped to 10-240s (outbound calls tolerate 300s of silence)."""
+    try:
+        value = float((raw or "").strip())
+    except ValueError:
+        return default
+    return max(10.0, min(value, 240.0))
+
+
 @dataclass(frozen=True)
 class Settings:
     agent_name: str
@@ -95,6 +104,14 @@ class Settings:
     user_full_name: str = ""
     user_callback_phone: str = ""
     user_vehicle_info: str = ""
+    telegram_bot_token: str = ""
+    telegram_owner_chat_id: str = ""
+    telegram_hitl_timeout_seconds: float = 90.0
+
+    @property
+    def telegram_hitl_enabled(self) -> bool:
+        """True when both Telegram credentials needed for owner check-ins are set."""
+        return bool(self.telegram_bot_token and self.telegram_owner_chat_id)
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -174,6 +191,11 @@ class Settings:
                 os.getenv("USER_CALLBACK_PHONE", "")
             ),
             user_vehicle_info=os.getenv("USER_VEHICLE_INFO", "").strip(),
+            telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
+            telegram_owner_chat_id=os.getenv("TELEGRAM_OWNER_CHAT_ID", "").strip(),
+            telegram_hitl_timeout_seconds=_parse_timeout_seconds(
+                os.getenv("TELEGRAM_HITL_TIMEOUT_SECONDS", "90")
+            ),
         )
 
     def is_caller_allowed(self, caller_number: str | None) -> bool:

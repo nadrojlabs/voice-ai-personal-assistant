@@ -6,9 +6,10 @@ This repository is designed so any AI coding agent (Antigravity, Claude Code, Ge
 - `src/voice_assistant/agent.py` — LiveKit Cloud `AgentServer` entrypoint (dual-mode: inbound personal assistant + `mode == "outbound"` automated calling agent).
 - `src/voice_assistant/config.py` — Environment-driven `Settings` dataclass and E.164 phone normalization / caller-ID allowlist.
 - `src/voice_assistant/prompts.py` — Inbound (`build_system_instructions`) and outbound (`build_outbound_instructions`) system prompts.
-- `src/voice_assistant/tools/` — LiveKit function tools (`search_tool.py`, `places_tool.py`, `calendar_tools.py`, `email_tools.py`, `docs_tools.py`, `gemini_agent_tools.py`, `outbound_tools.py`, `call_control.py`).
+- `src/voice_assistant/tools/` — LiveKit function tools (`search_tool.py`, `places_tool.py`, `calendar_tools.py`, `email_tools.py`, `docs_tools.py`, `gemini_agent_tools.py`, `outbound_tools.py`, `telegram_hitl.py`, `call_control.py`).
 - `scripts/setup_env.py` — Interactive personalization wizard (asks for name, email, phone, timezone, city/ZIP, greeting) and writes `.env.local`.
 - `scripts/google_oauth_setup.py` — One-time local OAuth flow to obtain a Google refresh token (Calendar, Gmail, Docs, Drive).
+- `scripts/telegram_setup.py` — Finds the owner's Telegram chat ID for outbound-call check-ins and writes `TELEGRAM_OWNER_CHAT_ID` to `.env.local`.
 - `scripts/twilio_outbound_setup.py` — One-command Twilio Elastic SIP Trunk + LiveKit Outbound SIP Trunk provisioning script.
 - `scheduler-worker/` — Free Cloudflare Worker + D1 1-minute cron scheduler (`* * * * *`) for future outbound calls.
 - `dispatch-rule.json` — LiveKit inbound SIP dispatch rule template.
@@ -53,6 +54,10 @@ Follow this exact order when a user asks you to set up the project:
      set -a && source .env.local && set +a
      lk agent update-secrets --secrets-file .env.local --ignore-empty-secrets
      ```
+
+8. **Optional: Telegram owner check-ins (outbound calls)**:
+   - Have the user create a NEW bot with @BotFather (never reuse a bot another program polls), paste the token into `.env.local` as `TELEGRAM_BOT_TOKEN` themselves, and tap Start on the bot.
+   - Run `uv run python scripts/telegram_setup.py`, then sync secrets with `lk agent update-secrets`.
 
 ## Rules & Gotchas
 - **Never print, log, or commit `.env.local`**, OAuth tokens, API keys, or SIP passwords.

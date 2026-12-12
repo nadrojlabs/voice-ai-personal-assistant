@@ -223,6 +223,21 @@ Twilio allows personal Gmail signups and costs roughly **~$1.75/month** for 60 o
    ```
 4. **Tip for calling real businesses (avoiding `603 Network Blocked`):** In **Twilio Console → Trust Hub**, register **SHAKEN/STIR** for your Twilio number so receiving carriers see verified caller attestation instead of flagging new numbers as spam. When testing to your own mobile phone, save your Twilio number in your phone's Contacts app.
 
+### C. Optional: Telegram Check-Ins During Outbound Calls (Human-in-the-Loop)
+When the business asks something the assistant can't answer (*"We only have 8:15, does that work?"*), it tells them it's checking with you, texts you the question on Telegram with **Yes / No** buttons, and waits (90 seconds by default). Tap a button or type a reply (for example *"Only if it's a booth"*) and the assistant carries on with your answer. If you don't answer in time, it follows the call's fallback instructions and never agrees to anything outside your constraints.
+
+1. In Telegram, message **@BotFather**, send `/newbot`, and create a bot used **only** by this assistant (another program polling the same bot would steal its replies).
+2. Paste the token into `.env.local` as `TELEGRAM_BOT_TOKEN`.
+3. Open your new bot in Telegram and tap **Start**.
+4. Find and save your chat ID, then sync secrets:
+   ```bash
+   uv run python scripts/telegram_setup.py
+   set -a && source .env.local && set +a
+   lk agent update-secrets --secrets-file .env.local --ignore-empty-secrets
+   ```
+
+Only messages from your chat ID count as answers. A typed reply counts if it's a plain message or a reply to that question; replies to older questions are ignored. One question is pending at a time per agent process.
+
 ---
 
 ## Tool Summary
@@ -240,4 +255,5 @@ Twilio allows personal Gmail signups and costs roughly **~$1.75/month** for 60 o
 | `start_deep_research` / `check_deep_research` / `draft_deep_analysis` | Gemini Deep Research & analysis | Saves reports to Google Docs and/or Gmail |
 | `schedule_outbound_call` / `list_scheduled_calls` / `cancel_scheduled_call` | Outbound call scheduling | Confirms details first; supports `delay_minutes`, `call_at_iso`, or explicit `call_now` |
 | `send_dtmf` / `complete_call` | Active outbound call mode | Paced RFC 2833 DTMF tones for IVR menus; emails summary to `OWNER_EMAIL` and hangs up |
+| `ask_owner_via_telegram` | Check with you mid-call (outbound only, optional) | Telegram Yes/No buttons or typed reply; only your chat ID counts; times out to the fallback instructions |
 | `end_voice_ai_assistant_call` | Hang up assistant phone call | Speaks a short goodbye, then deletes the room (`SIP BYE`) |
