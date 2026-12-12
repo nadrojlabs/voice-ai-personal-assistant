@@ -98,7 +98,7 @@ class Settings:
     livekit_api_key: str = ""
     livekit_api_secret: str = ""
     livekit_outbound_trunk_id: str = ""
-    plivo_caller_id: str = ""
+    outbound_caller_id: str = ""
     outbound_scheduler_url: str = ""
     dispatch_webhook_secret: str = ""
     user_full_name: str = ""
@@ -179,7 +179,8 @@ class Settings:
             livekit_api_key=os.getenv("LIVEKIT_API_KEY", "").strip(),
             livekit_api_secret=os.getenv("LIVEKIT_API_SECRET", "").strip(),
             livekit_outbound_trunk_id=os.getenv("LIVEKIT_OUTBOUND_TRUNK_ID", "").strip(),
-            plivo_caller_id=normalize_phone_number(
+            # PLIVO_CALLER_ID is the old name, still read so existing .env.local files work.
+            outbound_caller_id=normalize_phone_number(
                 os.getenv("OUTBOUND_CALLER_ID") or os.getenv("PLIVO_CALLER_ID", "")
             ),
             outbound_scheduler_url=os.getenv("OUTBOUND_SCHEDULER_URL", "")

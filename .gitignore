@@ -13,3 +13,6 @@ node_modules/
 .wrangler/
 livekit.toml
 scheduler-worker/wrangler.jsonc
+
+# Handoff notes written by other AI coding tools
+.samekit/

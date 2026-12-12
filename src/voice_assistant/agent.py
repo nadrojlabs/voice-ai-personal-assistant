@@ -24,6 +24,7 @@ from voice_assistant.tools.outbound_tools import (
     make_outbound_call_tools,
     parse_job_metadata,
 )
+from voice_assistant.tools.telegram_hitl import notify_owner_of_outcome
 
 logger = logging.getLogger(__name__)
 
@@ -143,7 +144,7 @@ async def _run_outbound_session(
     settings: Settings,
     task_data: dict[str, Any],
 ) -> None:
-    """Dial the target phone number over Plivo SIP and run OutboundBookingAgent."""
+    """Dial the target phone number over the outbound SIP trunk (e.g. Twilio) and run OutboundBookingAgent."""
     target_phone = normalize_phone_number(str(task_data.get("target_phone_e164", "")))
     target_name = str(task_data.get("target_name") or target_phone or "Outbound Target")
     trunk_id = settings.livekit_outbound_trunk_id
@@ -165,6 +166,12 @@ async def _run_outbound_session(
             await asyncio.to_thread(_send_email_to_self_sync, settings, subject, html_body)
         except Exception:
             logger.exception("Failed to send outbound failure notification email")
+        await notify_owner_of_outcome(
+            settings,
+            target_name=target_name,
+            status="failed",
+            summary=f"Could not place outbound call: {reason}",
+        )
         await ctx.delete_room()
         return
 
@@ -214,8 +221,8 @@ async def _run_outbound_session(
         "play_ringtone": True,
         "wait_until_answered": True,
     }
-    if settings.plivo_caller_id:
-        sip_kwargs["sip_number"] = settings.plivo_caller_id
+    if settings.outbound_caller_id:
+        sip_kwargs["sip_number"] = settings.outbound_caller_id
 
     try:
         await ctx.api.sip.create_sip_participant(
@@ -234,6 +241,12 @@ async def _run_outbound_session(
             await asyncio.to_thread(_send_email_to_self_sync, settings, subject, html_body)
         except Exception:
             logger.exception("Failed to send dial_failed notification email")
+        await notify_owner_of_outcome(
+            settings,
+            target_name=target_name,
+            status="dial_failed",
+            summary=f"Outbound call to {target_name} ({target_phone}) did not connect: {exc}",
+        )
         await ctx.delete_room()
 
 

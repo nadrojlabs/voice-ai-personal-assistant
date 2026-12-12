@@ -236,6 +236,8 @@ When the business asks something the assistant can't answer (*"We only have 8:15
    lk agent update-secrets --secrets-file .env.local --ignore-empty-secrets
    ```
 
+When Telegram is set up, the assistant also texts you how each outbound call ended (confirmed, voicemail, no answer, or failed to connect) alongside the email summary.
+
 Only messages from your chat ID count as answers. A typed reply counts if it's a plain message or a reply to that question; replies to older questions are ignored. One question is pending at a time per agent process.
 
 ---
@@ -254,6 +256,6 @@ Only messages from your chat ID count as answers. A typed reply counts if it's a
 | `create_google_doc` / `append_to_google_doc` / `find_google_docs` / `read_google_doc` | Google Docs management | Creates, appends, searches, and reads personal Google Docs |
 | `start_deep_research` / `check_deep_research` / `draft_deep_analysis` | Gemini Deep Research & analysis | Saves reports to Google Docs and/or Gmail |
 | `schedule_outbound_call` / `list_scheduled_calls` / `cancel_scheduled_call` | Outbound call scheduling | Confirms details first; supports `delay_minutes`, `call_at_iso`, or explicit `call_now` |
-| `send_dtmf` / `complete_call` | Active outbound call mode | Paced RFC 2833 DTMF tones for IVR menus; emails summary to `OWNER_EMAIL` and hangs up |
+| `send_dtmf` / `complete_call` | Active outbound call mode | Paced RFC 2833 DTMF tones for IVR menus; emails summary to `OWNER_EMAIL` (and Telegram, if set up) and hangs up |
 | `ask_owner_via_telegram` | Check with you mid-call (outbound only, optional) | Telegram Yes/No buttons or typed reply; only your chat ID counts; times out to the fallback instructions |
 | `end_voice_ai_assistant_call` | Hang up assistant phone call | Speaks a short goodbye, then deletes the room (`SIP BYE`) |
