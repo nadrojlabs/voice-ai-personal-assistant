@@ -88,9 +88,9 @@ def _build_realtime_input_config(settings: Settings) -> genai_types.RealtimeInpu
 
 
 def _build_thinking_config(
-    model_id: str, settings: Settings
+    model_id: str, settings: Settings, *, level_override: str = ""
 ) -> genai_types.ThinkingConfig | None:
-    """Configure thinking_level for Gemini Live models that support it (e.g. gemini-4-live)."""
+    """Configure thinking_level for Gemini Live models that support it (e.g. gemini-live-1)."""
     if model_id.removeprefix("models/") == "gemini-3.8-live":
         return None
     level_map = {
@@ -99,7 +99,8 @@ def _build_thinking_config(
         "MEDIUM": genai_types.ThinkingLevel.MEDIUM,
         "HIGH": genai_types.ThinkingLevel.HIGH,
     }
-    level = level_map.get(settings.gemini_thinking_level)
+    raw_level = (level_override or settings.gemini_thinking_level).strip().upper()
+    level = level_map.get(raw_level)
     if level is None:
         return None
     return genai_types.ThinkingConfig(thinking_level=level)
@@ -117,6 +118,7 @@ def _build_realtime_model(
     settings: Settings,
     instructions: str,
     temperature: float = 0.6,
+    thinking_level_override: str = "",
 ) -> google.realtime.RealtimeModel:
     model_id = settings.gemini_live_model.removeprefix("google/")
     realtime_kwargs: dict[str, object] = {
@@ -132,7 +134,9 @@ def _build_realtime_model(
     if realtime_input_config is not None:
         realtime_kwargs["realtime_input_config"] = realtime_input_config
 
-    thinking_config = _build_thinking_config(model_id, settings)
+    thinking_config = _build_thinking_config(
+        model_id, settings, level_override=thinking_level_override
+    )
     if thinking_config is not None:
         realtime_kwargs["thinking_config"] = thinking_config
 
@@ -186,6 +190,7 @@ async def _run_outbound_session(
             settings=settings,
             instructions=instructions,
             temperature=0.5,
+            thinking_level_override=settings.gemini_outbound_thinking_level,
         ),
         user_away_timeout=300.0,  # Tolerate up to 5 minutes on hold music
     )
@@ -292,6 +297,7 @@ async def voice_assistant_session(ctx: JobContext) -> None:
         owner_email=settings.owner_email or "you@example.com",
         timezone_name=settings.timezone,
         default_location_text=settings.default_location_text,
+        use_native_search=settings.gemini_native_search,
     )
 
     session = AgentSession(

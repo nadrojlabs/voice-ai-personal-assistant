@@ -9,6 +9,8 @@ from zoneinfo import ZoneInfo
 
 from types import SimpleNamespace
 
+from livekit.plugins import google
+
 from voice_assistant.agent import (
     VoicePersonalAssistant,
     OutboundBookingAgent,
@@ -60,14 +62,14 @@ def _sample_settings(**overrides) -> Settings:
     base = dict(
         agent_name="voice-ai-personal-assistant",
         google_api_key="test-key",
-        gemini_live_model="gemini-4-live",
+        gemini_live_model="gemini-live-1",
         gemini_voice="Aoede",
         gemini_search_model="gemini-3.8-flash",
         gemini_analysis_model="gemini-4-hydrogen",
         gemini_deep_research_agent="deep-research-preview-04-2026",
         gemini_vad_start_sensitivity="LOW",
         gemini_vad_silence_ms=700,
-        gemini_thinking_level="MINIMAL",
+        gemini_thinking_level="LOW",
         thinking_sound_volume=0.65,
         google_places_api_key="places-key",
         google_oauth_client_id="client-id",
@@ -103,6 +105,17 @@ def test_build_system_instructions_injects_local_datetime():
     assert "end_voice_ai_assistant_call" in prompt
     assert "I am driving" not in prompt
     assert "outbound appointment scheduling" in prompt
+    assert "Use Google Search" in prompt
+    assert "web_search" not in prompt
+
+    fallback_prompt = build_system_instructions(
+        owner_email="user@example.com",
+        timezone_name="America/Phoenix",
+        default_location_text="Austin, Texas 78701",
+        use_native_search=False,
+        now=fixed,
+    )
+    assert "Use web_search" in fallback_prompt
 
 
 def test_phone_normalization_and_caller_allowlist():
@@ -357,8 +370,14 @@ async def test_realtime_vad_and_thinking_config():
     assert aad.silence_duration_ms == 700
     assert _build_realtime_input_config(_sample_settings(gemini_vad_start_sensitivity="DEFAULT")) is None
 
-    tc = _build_thinking_config("gemini-4-live", _sample_settings(gemini_thinking_level="MINIMAL"))
-    assert tc is not None and tc.thinking_level.name == "MINIMAL"
+    tc_live1 = _build_thinking_config("gemini-live-1", _sample_settings(gemini_thinking_level="LOW"))
+    assert tc_live1 is not None and tc_live1.thinking_level.name == "LOW"
+    tc_override = _build_thinking_config(
+        "gemini-live-1",
+        _sample_settings(gemini_thinking_level="LOW"),
+        level_override="MINIMAL",
+    )
+    assert tc_override is not None and tc_override.thinking_level.name == "MINIMAL"
     # gemini-3.8-live rejects thinking_level on Gemini Developer API
     assert _build_thinking_config("gemini-3.8-live", _sample_settings()) is None
 
@@ -373,13 +392,7 @@ async def test_realtime_vad_and_thinking_config():
 
 
 def test_agent_registers_all_expected_tools():
-    settings = _sample_settings()
-    instructions = build_system_instructions()
-    assistant = VoicePersonalAssistant(instructions=instructions, settings=settings)
-
-    tool_names = {tool.info.name for tool in assistant.tools}
-    expected = {
-        "web_search",
+    base_custom_tools = {
         "find_places",
         "list_calendar_events",
         "create_calendar_event",
@@ -400,7 +413,30 @@ def test_agent_registers_all_expected_tools():
         "cancel_scheduled_call",
         "end_voice_ai_assistant_call",
     }
-    assert expected == tool_names
+
+    settings = _sample_settings(gemini_native_search=True)
+    instructions = build_system_instructions(use_native_search=True)
+    assistant = VoicePersonalAssistant(instructions=instructions, settings=settings)
+
+    native_search_tools = [
+        t for t in assistant.tools if isinstance(t, google.tools.GoogleSearch)
+    ]
+    assert len(native_search_tools) == 1
+    tool_names = {t.info.name for t in assistant.tools if hasattr(t, "info")}
+    assert tool_names == base_custom_tools
+
+    fallback_settings = _sample_settings(gemini_native_search=False)
+    fallback_assistant = VoicePersonalAssistant(
+        instructions=build_system_instructions(use_native_search=False),
+        settings=fallback_settings,
+    )
+    assert not any(
+        isinstance(t, google.tools.GoogleSearch) for t in fallback_assistant.tools
+    )
+    fallback_names = {
+        t.info.name for t in fallback_assistant.tools if hasattr(t, "info")
+    }
+    assert fallback_names == (base_custom_tools | {"web_search"})
 
 
 def test_outbound_dtmf_and_metadata_helpers():

@@ -107,6 +107,8 @@ class Settings:
     telegram_bot_token: str = ""
     telegram_owner_chat_id: str = ""
     telegram_hitl_timeout_seconds: float = 90.0
+    gemini_native_search: bool = True
+    gemini_outbound_thinking_level: str = ""
 
     @property
     def telegram_hitl_enabled(self) -> bool:
@@ -122,7 +124,7 @@ class Settings:
             google_api_key=os.getenv("GOOGLE_API_KEY", "").strip(),
             gemini_live_model=os.getenv(
                 "GEMINI_LIVE_MODEL",
-                "gemini-3.8-live",
+                "gemini-live-1",
             ).strip(),
             gemini_voice=os.getenv("GEMINI_VOICE", "Aoede").strip(),
             gemini_search_model=os.getenv(
@@ -144,7 +146,7 @@ class Settings:
             .strip()
             .upper(),
             gemini_vad_silence_ms=int(os.getenv("GEMINI_VAD_SILENCE_MS", "1000").strip()),
-            gemini_thinking_level=os.getenv("GEMINI_THINKING_LEVEL", "MINIMAL")
+            gemini_thinking_level=os.getenv("GEMINI_THINKING_LEVEL", "LOW")
             .strip()
             .upper(),
             thinking_sound_volume=float(
@@ -197,6 +199,15 @@ class Settings:
             telegram_hitl_timeout_seconds=_parse_timeout_seconds(
                 os.getenv("TELEGRAM_HITL_TIMEOUT_SECONDS", "90")
             ),
+            gemini_native_search=os.getenv("GEMINI_NATIVE_SEARCH", "true")
+            .strip()
+            .lower()
+            in {"1", "true", "yes"},
+            gemini_outbound_thinking_level=os.getenv(
+                "GEMINI_OUTBOUND_THINKING_LEVEL", ""
+            )
+            .strip()
+            .upper(),
         )
 
     def is_caller_allowed(self, caller_number: str | None) -> bool:
