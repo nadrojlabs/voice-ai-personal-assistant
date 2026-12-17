@@ -9,6 +9,8 @@ from zoneinfo import ZoneInfo
 
 from types import SimpleNamespace
 
+import pytest
+from livekit.agents.llm import ChatContext, ChatMessage, FunctionCallOutput
 from livekit.plugins import google
 
 from voice_assistant.agent import (
@@ -24,11 +26,14 @@ from voice_assistant.prompts import (
     build_system_instructions,
 )
 from voice_assistant.tools.outbound_tools import (
+    OutboundOutcomeReporter,
     build_outbound_task_payload,
     build_outcome_email_html,
+    format_session_transcript,
     make_outbound_call_tools,
     parse_dtmf_sequence,
     parse_job_metadata,
+    summarize_outbound_transcript,
 )
 from voice_assistant.tools.calendar_tools import (
     format_event_for_voice,
@@ -528,3 +533,179 @@ def test_outbound_payload_prompt_and_outcome_email():
         now=fixed,
     )
     assert immediate["call_at_iso"] == "2026-12-10T07:30:00-07:00"
+
+
+def test_format_session_transcript_extracts_messages_and_hitl_outputs():
+    ctx = ChatContext(
+        [
+            ChatMessage(role="system", content=["Internal instructions"]),
+            ChatMessage(role="user", content=["Hi, thanks for calling Metro Auto."]),
+            ChatMessage(role="assistant", content=["Hi, I'm calling to book an oil change."]),
+            FunctionCallOutput(
+                call_id="c1",
+                name="ask_owner_via_telegram",
+                output="Jordan answered YES.",
+                is_error=False,
+            ),
+            FunctionCallOutput(
+                call_id="c2",
+                name="send_dtmf",
+                output="Sent touch-tone digits: 1.",
+                is_error=False,
+            ),
+            ChatMessage(role="user", content=["Great, Tuesday at 9 AM is confirmed."]),
+        ]
+    )
+
+    transcript = format_session_transcript(ctx, target_name="Metro Auto")
+    assert "Internal instructions" not in transcript
+    assert "Sent touch-tone digits" not in transcript
+    assert "Metro Auto: Hi, thanks for calling Metro Auto." in transcript
+    assert "Assistant: Hi, I'm calling to book an oil change." in transcript
+    assert "[Owner check-in]: Jordan answered YES." in transcript
+    assert "Metro Auto: Great, Tuesday at 9 AM is confirmed." in transcript
+
+
+async def test_summarize_outbound_transcript_parses_json_and_falls_back(monkeypatch):
+    from voice_assistant.tools import outbound_tools
+
+    settings = _sample_settings()
+    task_data = {
+        "target_name": "Metro Auto",
+        "objective": "Schedule an oil change",
+    }
+
+    empty_status, empty_summary = await summarize_outbound_transcript(
+        "   ", task_data=task_data, settings=settings
+    )
+    assert empty_status == "ended_early"
+    assert "Metro Auto" in empty_summary
+
+    no_key_status, no_key_summary = await summarize_outbound_transcript(
+        "Assistant: Hello\nMetro Auto: Tuesday at 9 AM works.",
+        task_data=task_data,
+        settings=_sample_settings(google_api_key=""),
+    )
+    assert no_key_status == "completed"
+    assert "Tuesday at 9 AM works." in no_key_summary
+
+    async def _fake_generate_content(**kwargs):
+        return SimpleNamespace(
+            text='```json\n{"status": "confirmed", "summary": "Booked for Tuesday at 9 AM."}\n```'
+        )
+
+    class _FakeClient:
+        def __init__(self, api_key: str):
+            self.aio = SimpleNamespace(
+                models=SimpleNamespace(generate_content=_fake_generate_content)
+            )
+
+    monkeypatch.setattr(outbound_tools.genai, "Client", _FakeClient)
+    status, summary = await summarize_outbound_transcript(
+        "Metro Auto: Booked for Tuesday at 9 AM.",
+        task_data=task_data,
+        settings=settings,
+    )
+    assert status == "confirmed"
+    assert summary == "Booked for Tuesday at 9 AM."
+
+    async def _boom(**kwargs):
+        raise RuntimeError("API error")
+
+    class _FailingClient:
+        def __init__(self, api_key: str):
+            self.aio = SimpleNamespace(
+                models=SimpleNamespace(generate_content=_boom)
+            )
+
+    monkeypatch.setattr(outbound_tools.genai, "Client", _FailingClient)
+    fb_status, fb_summary = await summarize_outbound_transcript(
+        "Metro Auto: Call back later.",
+        task_data=task_data,
+        settings=settings,
+    )
+    assert fb_status == "completed"
+    assert "Call back later." in fb_summary
+
+
+async def test_outbound_outcome_reporter_deduplicates_and_runs_shutdown_fallback(monkeypatch):
+    import asyncio
+    from voice_assistant.tools import outbound_tools
+
+    settings = _sample_settings(user_full_name="Jordan Meyerowitz")
+    task_data = {
+        "task_id": "call_abc",
+        "target_name": "Metro Auto",
+        "target_phone_e164": "+15555550199",
+        "objective": "Book oil change",
+    }
+
+    sent_emails: list[tuple[str, str]] = []
+    sent_telegrams: list[tuple[str, str, str]] = []
+
+    def _fake_email(s, subject, html_body):
+        sent_emails.append((subject, html_body))
+        return "Email sent"
+
+    async def _fake_tg(s, *, target_name, status, summary):
+        sent_telegrams.append((target_name, status, summary))
+        return True
+
+    async def _fake_summarize(transcript, *, task_data, settings):
+        return ("confirmed", "Confirmed for Tuesday at 9 AM via fallback.")
+
+    monkeypatch.setattr(outbound_tools, "_send_email_to_self_sync", _fake_email)
+    monkeypatch.setattr(outbound_tools, "notify_owner_of_outcome", _fake_tg)
+    monkeypatch.setattr(outbound_tools, "summarize_outbound_transcript", _fake_summarize)
+
+    # 1. complete_call runs first -> shutdown fallback must NOT send a duplicate
+    reporter1 = OutboundOutcomeReporter(settings=settings, task_data=task_data)
+    res = await reporter1.report(status="confirmed", summary="Booked Tuesday 9 AM.")
+    assert res == "Summary emailed."
+    await reporter1.report_from_history(ChatContext([]))
+    assert len(sent_emails) == 1
+    assert len(sent_telegrams) == 1
+
+    # 2. Callee hangs up before complete_call -> shutdown fallback sends both email & Telegram
+    sent_emails.clear()
+    sent_telegrams.clear()
+    reporter2 = OutboundOutcomeReporter(settings=settings, task_data=task_data)
+    history = ChatContext(
+        [ChatMessage(role="user", content=["Tuesday at 9 AM is confirmed."])]
+    )
+    fb_res = await reporter2.report_from_history(history)
+    assert fb_res == "Summary emailed."
+    assert len(sent_emails) == 1
+    assert "Confirmed for Tuesday at 9 AM via fallback." in sent_emails[0][1]
+    assert sent_telegrams == [
+        ("Metro Auto", "confirmed", "Confirmed for Tuesday at 9 AM via fallback.")
+    ]
+
+    # 3. Caller cancelled mid-flight -> delivery still completes once
+    import threading
+
+    sent_emails.clear()
+    sent_telegrams.clear()
+    loop = asyncio.get_running_loop()
+    in_flight = asyncio.Event()
+    release = threading.Event()
+
+    def _slow_email(s, subject, html_body):
+        loop.call_soon_threadsafe(in_flight.set)
+        release.wait(timeout=5.0)
+        sent_emails.append((subject, html_body))
+        return "Email sent"
+
+    monkeypatch.setattr(outbound_tools, "_send_email_to_self_sync", _slow_email)
+    reporter3 = OutboundOutcomeReporter(settings=settings, task_data=task_data)
+    caller_task = asyncio.create_task(
+        reporter3.report(status="confirmed", summary="In-flight summary")
+    )
+    await in_flight.wait()
+    caller_task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await caller_task
+    release.set()
+    await reporter3.report_from_history(history)
+    assert len(sent_emails) == 1
+    assert len(sent_telegrams) == 1

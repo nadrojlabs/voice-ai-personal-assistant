@@ -18,18 +18,16 @@ from voice_assistant.prompts import (
     build_system_instructions,
 )
 from voice_assistant.tools import build_all_tools
-from voice_assistant.tools.email_tools import _send_email_to_self_sync
 from voice_assistant.tools.outbound_tools import (
-    build_outcome_email_html,
+    OutboundOutcomeReporter,
     make_outbound_call_tools,
     parse_job_metadata,
 )
-from voice_assistant.tools.telegram_hitl import notify_owner_of_outcome
 
 logger = logging.getLogger(__name__)
 
 _BOOTSTRAP_SETTINGS = Settings.from_env()
-server = AgentServer()
+server = AgentServer(shutdown_process_timeout=20.0)
 
 
 class VoicePersonalAssistant(Agent):
@@ -152,6 +150,7 @@ async def _run_outbound_session(
     target_phone = normalize_phone_number(str(task_data.get("target_phone_e164", "")))
     target_name = str(task_data.get("target_name") or target_phone or "Outbound Target")
     trunk_id = settings.livekit_outbound_trunk_id
+    reporter = OutboundOutcomeReporter(settings=settings, task_data=task_data)
 
     if not trunk_id or not target_phone:
         reason = (
@@ -160,19 +159,7 @@ async def _run_outbound_session(
             else f"Invalid target phone number: {task_data.get('target_phone_e164')!r}."
         )
         logger.error("Outbound call aborted before dialing: %s", reason)
-        try:
-            subject, html_body = build_outcome_email_html(
-                task_data=task_data,
-                status="failed",
-                summary=f"Could not place outbound call: {reason}",
-                timezone_name=settings.timezone,
-            )
-            await asyncio.to_thread(_send_email_to_self_sync, settings, subject, html_body)
-        except Exception:
-            logger.exception("Failed to send outbound failure notification email")
-        await notify_owner_of_outcome(
-            settings,
-            target_name=target_name,
+        await reporter.report(
             status="failed",
             summary=f"Could not place outbound call: {reason}",
         )
@@ -184,6 +171,7 @@ async def _run_outbound_session(
         ctx=ctx,
         settings=settings,
         task_data=task_data,
+        reporter=reporter,
     )
     session = AgentSession(
         llm=_build_realtime_model(
@@ -210,6 +198,11 @@ async def _run_outbound_session(
         ),
     )
 
+    async def _finalize_outbound_outcome() -> None:
+        await reporter.report_from_history(session.history)
+
+    ctx.add_shutdown_callback(_finalize_outbound_outcome)
+
     logger.info(
         "Dialing outbound SIP call to %s (%s) via trunk=%s in room=%s",
         target_name,
@@ -234,21 +227,14 @@ async def _run_outbound_session(
             api.CreateSIPParticipantRequest(**sip_kwargs)
         )
         logger.info("Outbound SIP call answered by %s (%s)", target_name, target_phone)
+
+        @session.on("close")
+        def _on_outbound_session_close(_ev: Any) -> None:
+            if not reporter.reported:
+                asyncio.create_task(reporter.report_from_history(session.history))
     except Exception as exc:
         logger.exception("Outbound SIP dial failed for %s (%s)", target_name, target_phone)
-        try:
-            subject, html_body = build_outcome_email_html(
-                task_data=task_data,
-                status="dial_failed",
-                summary=f"Outbound call to {target_name} ({target_phone}) did not connect: {exc}",
-                timezone_name=settings.timezone,
-            )
-            await asyncio.to_thread(_send_email_to_self_sync, settings, subject, html_body)
-        except Exception:
-            logger.exception("Failed to send dial_failed notification email")
-        await notify_owner_of_outcome(
-            settings,
-            target_name=target_name,
+        await reporter.report(
             status="dial_failed",
             summary=f"Outbound call to {target_name} ({target_phone}) did not connect: {exc}",
         )
