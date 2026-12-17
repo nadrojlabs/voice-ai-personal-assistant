@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from livekit.plugins import google
+
 from voice_assistant.audio_acks import ToolAckPlayer
 from voice_assistant.config import Settings
 from voice_assistant.tools.calendar_tools import make_calendar_tools
@@ -21,8 +23,13 @@ def build_all_tools(
 ) -> list[Any]:
     """Assemble all function tools registered on the voice assistant."""
     end_call = EndVoiceAssistantCallTool()
+    search_tool: Any = (
+        google.tools.GoogleSearch()
+        if settings.gemini_native_search
+        else make_web_search_tool(settings, ack_player=ack_player)
+    )
     return [
-        make_web_search_tool(settings, ack_player=ack_player),
+        search_tool,
         make_find_places_tool(settings, ack_player=ack_player),
         *make_calendar_tools(settings, ack_player=ack_player),
         *make_email_tools(settings, ack_player=ack_player),

@@ -10,7 +10,7 @@ Use it anytime you want a hands-free personal assistant — while driving, walki
 - **Thought Partner & Pitch Rehearsal:** Ask it to *"challenge me"* or *"pressure test this"* for a sharp, low-latency voice sparring session.
 
 Powered by:
-- **Gemini 3.8 Live** (real-time speech-to-speech audio) + **LiveKit BVCTelephony** noise cancellation
+- **Gemini Live 1 (`gemini-live-1`)** (real-time speech-to-speech audio, native Google Search, and `LOW` thinking level) + **LiveKit BVCTelephony** noise cancellation
 - **Google Calendar**, **Gmail**, **Google Docs**, **Google Places (New)**, **Google Search** grounding, and **Gemini Deep Research**
 - **Scheduled Outbound Calling** via **Twilio Elastic SIP Trunking** (or any SIP provider) + a free **Cloudflare Worker + D1** 1-minute cron scheduler, complete with IVR touch-tone (`send_dtmf`), 5-minute hold tolerance, and automatic post-call Gmail summaries
 
@@ -246,7 +246,7 @@ Only messages from your chat ID count as answers. A typed reply counts if it's a
 
 | Tool | Purpose | Safety / Rules |
 | --- | --- | --- |
-| `web_search` | News, weather, sports, live facts | Gemini Search grounding; 2–3 spoken sentences |
+| `Google Search` (native) | News, weather, sports, live facts | Built-in `google.tools.GoogleSearch()` inside the single Gemini Live WebSocket session (falls back to `web_search` if `GEMINI_NATIVE_SEARCH=false`) |
 | `find_places` | Restaurant & business lookup (including phone numbers) | Google Places (New); returns phone numbers for outbound calls; >= 4.3 stars & >= 100 reviews for cuisine searches; no cutoff for named places |
 | `list_calendar_events` | Check schedule | Up to 3 events at a time |
 | `create_calendar_event` / `update_calendar_event` | Create or edit events | Always confirms title, date, and time first |

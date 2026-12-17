@@ -62,5 +62,5 @@ Follow this exact order when a user asks you to set up the project:
 ## Rules & Gotchas
 - **Never print, log, or commit `.env.local`**, OAuth tokens, API keys, or SIP passwords.
 - **Always source `.env.local`** (`set -a && source .env.local && set +a`) before `lk` CLI commands if `~/.livekit` has stale credentials.
-- **Defaults**: Keep `GEMINI_LIVE_MODEL=gemini-3.8-live`, `GEMINI_VOICE=Aoede`, `GEMINI_VAD_START_SENSITIVITY=DEFAULT`, and `THINKING_SOUND_VOLUME=0.0` unless the user asks to change them.
+- **Defaults**: Keep `GEMINI_LIVE_MODEL=gemini-live-1`, `GEMINI_THINKING_LEVEL=LOW`, `GEMINI_NATIVE_SEARCH=true`, `GEMINI_VOICE=Aoede`, `GEMINI_VAD_START_SENSITIVITY=DEFAULT`, and `THINKING_SOUND_VOLUME=0.0` unless the user asks to change them.
 - **Verification**: Run `uv run pytest` before any commit or deploy.
